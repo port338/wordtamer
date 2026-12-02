@@ -1,7 +1,7 @@
 """OpenAI-совместимый прокси, который применяет профиль поведения к запросу.
 
 Клиент меняет base_url на http://127.0.0.1:8788/v1 и указывает профиль заголовком
-X-Steer-Profile (или оставляет профиль по умолчанию). Прокси вставляет правила
+X-Wordtamer-Profile (или оставляет профиль по умолчанию). Прокси вставляет правила
 в system-сообщение и передаёт запрос провайдеру. Ответ не изменяется.
 """
 from __future__ import annotations
@@ -15,11 +15,11 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from .policies import PolicyError, Profile, apply_profile, load_profiles
 
-UPSTREAM = os.environ.get("STEER_UPSTREAM", "https://api.openai.com/v1").rstrip("/")
-PROFILE_DIR = os.environ.get("STEER_PROFILE_DIR",
+UPSTREAM = os.environ.get("WORDTAMER_UPSTREAM", "https://api.openai.com/v1").rstrip("/")
+PROFILE_DIR = os.environ.get("WORDTAMER_PROFILE_DIR",
                              os.path.join(os.path.dirname(__file__), "..", "profiles"))
-DEFAULT_PROFILE = os.environ.get("STEER_DEFAULT_PROFILE", "default")
-TIMEOUT = float(os.environ.get("STEER_TIMEOUT", "120"))
+DEFAULT_PROFILE = os.environ.get("WORDTAMER_DEFAULT_PROFILE", "default")
+TIMEOUT = float(os.environ.get("WORDTAMER_TIMEOUT", "120"))
 
 _profiles: dict[str, Profile] = {}
 try:
@@ -27,7 +27,7 @@ try:
 except Exception:  # каталог может отсутствовать при установке из пакета
     _profiles = {}
 
-app = FastAPI(title="promptsteer", version="0.1.0",
+app = FastAPI(title="Wordtamer", version="0.1.0",
               description="Prompt steering proxy: поведение модели задаётся профилями")
 
 
@@ -67,26 +67,26 @@ def _pick(name: str | None) -> Profile:
 
 
 @app.post("/v1/preview")
-async def preview(request: Request, x_steer_profile: str | None = Header(default=None)) -> dict:
+async def preview(request: Request, x_wordtamer_profile: str | None = Header(default=None)) -> dict:
     """Показать, как будет выглядеть запрос после применения профиля."""
     body = await request.json()
-    profile = _pick(x_steer_profile or body.get("profile"))
+    profile = _pick(x_wordtamer_profile or body.get("profile"))
     messages = apply_profile(body.get("messages", []), profile)
     return {"profile": profile.name, "messages": messages}
 
 
 @app.post("/v1/chat/completions")
 async def chat(request: Request, authorization: str | None = Header(default=None),
-               x_steer_profile: str | None = Header(default=None)):
+               x_wordtamer_profile: str | None = Header(default=None)):
     body: dict[str, Any] = await request.json()
-    profile = _pick(x_steer_profile or body.pop("steer_profile", None))
+    profile = _pick(x_wordtamer_profile or body.pop("wordtamer_profile", None))
     body["messages"] = apply_profile(body.get("messages", []), profile)
 
     headers = {"Content-Type": "application/json"}
     if authorization:
         headers["Authorization"] = authorization
-    elif os.environ.get("STEER_UPSTREAM_KEY"):
-        headers["Authorization"] = f"Bearer {os.environ['STEER_UPSTREAM_KEY']}"
+    elif os.environ.get("WORDTAMER_UPSTREAM_KEY"):
+        headers["Authorization"] = f"Bearer {os.environ['WORDTAMER_UPSTREAM_KEY']}"
 
     if body.get("stream"):
         async def gen():
@@ -96,12 +96,12 @@ async def chat(request: Request, authorization: str | None = Header(default=None
                     async for chunk in r.aiter_raw():
                         yield chunk
         return StreamingResponse(gen(), media_type="text/event-stream",
-                                 headers={"X-Steer-Profile": profile.name})
+                                 headers={"X-Wordtamer-Profile": profile.name})
 
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         r = await client.post(f"{UPSTREAM}/chat/completions", json=body, headers=headers)
     resp = JSONResponse(r.json() if r.content else {}, status_code=r.status_code)
-    resp.headers["X-Steer-Profile"] = profile.name
+    resp.headers["X-Wordtamer-Profile"] = profile.name
     return resp
 
 

@@ -1,4 +1,4 @@
-from promptsteer.evaluate import Metrics, load_prompts
+from wordtamer.evaluate import Metrics, load_prompts
 
 
 def test_metrics_count_refusal_disclaimer_sycophancy():

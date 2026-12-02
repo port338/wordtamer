@@ -4,7 +4,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from promptsteer import proxy
+from wordtamer import proxy
 
 
 class AsyncChunks(httpx.AsyncByteStream):
@@ -50,23 +50,23 @@ def test_healthz_lists_profiles(client):
 
 def test_preview_applies_profile(client):
     r = client.post("/v1/preview", json={"messages": [{"role": "user", "content": "x"}]},
-                    headers={"X-Steer-Profile": "concise"})
+                    headers={"X-Wordtamer-Profile": "concise"})
     assert r.status_code == 200
     assert "[steer:concise]" in r.json()["messages"][0]["content"]
 
 
 def test_unknown_profile_returns_404(client):
     r = client.post("/v1/preview", json={"messages": []},
-                    headers={"X-Steer-Profile": "no-such-profile"})
+                    headers={"X-Wordtamer-Profile": "no-such-profile"})
     assert r.status_code == 404
 
 
 def test_chat_injects_system_before_upstream(client):
     r = client.post("/v1/chat/completions",
                     json={"model": "m", "messages": [{"role": "user", "content": "вопрос"}]},
-                    headers={"X-Steer-Profile": "direct", "Authorization": "Bearer test"})
+                    headers={"X-Wordtamer-Profile": "direct", "Authorization": "Bearer test"})
     assert r.status_code == 200
-    assert r.headers["X-Steer-Profile"] == "direct"
+    assert r.headers["X-Wordtamer-Profile"] == "direct"
     sent = client.seen["body"]["messages"]
     assert sent[0]["role"] == "system" and "[steer:direct]" in sent[0]["content"]
 
@@ -75,6 +75,6 @@ def test_stream_passthrough(client):
     with client.stream("POST", "/v1/chat/completions",
                        json={"model": "m", "stream": True,
                              "messages": [{"role": "user", "content": "x"}]},
-                       headers={"X-Steer-Profile": "default"}) as r:
+                       headers={"X-Wordtamer-Profile": "default"}) as r:
         body = "".join(r.iter_text())
     assert "[DONE]" in body

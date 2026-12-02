@@ -1,4 +1,4 @@
-"""promptsteer — управление поведением модели профилями, без правки весов."""
+"""wordtamer — управление поведением модели профилями, без правки весов."""
 from .policies import (PolicyError, Profile, apply_profile, load_profile,  # noqa: F401
                        load_profiles)
 from .evaluate import Metrics, evaluate, load_prompts  # noqa: F401

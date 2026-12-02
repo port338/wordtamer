@@ -1,6 +1,6 @@
 import pytest
 
-from promptsteer.policies import (PolicyError, Profile, apply_profile,
+from wordtamer.policies import (PolicyError, Profile, apply_profile,
                                   load_profile, load_profiles)
 
 

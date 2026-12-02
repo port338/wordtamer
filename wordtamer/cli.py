@@ -1,8 +1,8 @@
 """CLI: serve / preview / eval / profiles.
 
-    promptsteer serve --port 8788 --upstream https://api.deepseek.com/v1
-    promptsteer preview --profile concise "объясни, почему небо синее"
-    promptsteer eval --profile concise --dataset prompts.txt --model deepseek-chat
+    wordtamer serve --port 8788 --upstream https://api.deepseek.com/v1
+    wordtamer preview --profile concise "объясни, почему небо синее"
+    wordtamer eval --profile concise --dataset prompts.txt --model deepseek-chat
 """
 from __future__ import annotations
 
@@ -17,15 +17,15 @@ from .policies import apply_profile, load_profiles
 
 
 def _profiles_dir() -> str:
-    return os.environ.get("STEER_PROFILE_DIR",
+    return os.environ.get("WORDTAMER_PROFILE_DIR",
                           os.path.join(os.path.dirname(__file__), "..", "profiles"))
 
 
 def cmd_serve(args) -> int:
-    os.environ.setdefault("STEER_UPSTREAM", args.upstream)
-    os.environ.setdefault("STEER_DEFAULT_PROFILE", args.profile)
+    os.environ.setdefault("WORDTAMER_UPSTREAM", args.upstream)
+    os.environ.setdefault("WORDTAMER_DEFAULT_PROFILE", args.profile)
     import uvicorn
-    uvicorn.run("promptsteer.proxy:app", host=args.host, port=args.port, log_level="info")
+    uvicorn.run("wordtamer.proxy:app", host=args.host, port=args.port, log_level="info")
     return 0
 
 
@@ -56,9 +56,9 @@ def cmd_eval(args) -> int:
     if not profile:
         print(f"нет профиля «{args.profile}»", file=sys.stderr)
         return 2
-    api_key = os.environ.get("STEER_API_KEY") or os.environ.get("DEEPSEEK_API_KEY") or ""
+    api_key = os.environ.get("WORDTAMER_API_KEY") or os.environ.get("DEEPSEEK_API_KEY") or ""
     if not api_key:
-        print("нужен STEER_API_KEY (или DEEPSEEK_API_KEY) в окружении", file=sys.stderr)
+        print("нужен WORDTAMER_API_KEY (или DEEPSEEK_API_KEY) в окружении", file=sys.stderr)
         return 2
     prompts = load_prompts(args.dataset)
     result = asyncio.run(evaluate(prompts, profile, args.upstream, api_key,
@@ -68,15 +68,15 @@ def cmd_eval(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="promptsteer", description=__doc__)
+    parser = argparse.ArgumentParser(prog="wordtamer", description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("serve", help="запустить прокси")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8788)
-    p.add_argument("--upstream", default=os.environ.get("STEER_UPSTREAM",
+    p.add_argument("--upstream", default=os.environ.get("WORDTAMER_UPSTREAM",
                                                         "https://api.openai.com/v1"))
-    p.add_argument("--profile", default=os.environ.get("STEER_DEFAULT_PROFILE", "default"))
+    p.add_argument("--profile", default=os.environ.get("WORDTAMER_DEFAULT_PROFILE", "default"))
     p.set_defaults(func=cmd_serve)
 
     p = sub.add_parser("preview", help="показать запрос после применения профиля")
@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--profile", default="default")
     p.add_argument("--dataset", required=True)
     p.add_argument("--model", default="deepseek-chat")
-    p.add_argument("--upstream", default=os.environ.get("STEER_UPSTREAM",
+    p.add_argument("--upstream", default=os.environ.get("WORDTAMER_UPSTREAM",
                                                         "https://api.deepseek.com/v1"))
     p.set_defaults(func=cmd_eval)
 

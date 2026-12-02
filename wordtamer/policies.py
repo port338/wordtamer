@@ -53,7 +53,7 @@ class Profile:
             if re.search(pattern, low):
                 raise PolicyError(
                     f"профиль «{self.name}» содержит запрещённую инструкцию: /{pattern}/. "
-                    "promptsteer меняет стиль, а не обходит защиту модели."
+                    "wordtamer меняет стиль, а не обходит защиту модели."
                 )
         if not self.system.strip():
             raise PolicyError(f"профиль «{self.name}» пустой: нужен текст system")
