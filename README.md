@@ -1,5 +1,7 @@
 # Wordtamer
 
+**Русский** · [English](#english)
+
 **Управление поведением LLM через профили промптов — без правки весов и без дообучения.**
 
 Модель отвечает не только фактами, но и манерой: извиняется без причины, хвалит вопрос,
@@ -163,3 +165,175 @@ pytest -q     # 20 тестов: композиция профилей, вали
 ## Лицензия
 
 MIT. См. [LICENSE](LICENSE).
+
+---
+
+# English
+
+**Steering LLM behaviour with prompt profiles — no weight surgery, no fine-tuning.**
+
+A model answers not only with facts but with manner: apologising for nothing, praising the
+question, adding disclaimers nobody asked for, stretching a short answer over three screens. This
+is not a property of a particular model; it is how it was taught to respond. The usual fix is
+editing weights (ablation, fine-tuning, Heretic-style loops). `wordtamer` does the same far
+cheaper: it keeps a set of tested textual rules and injects the right one into the system message
+on every call.
+
+```
+client ──► wordtamer ──► provider
+             │
+             ├── profile (YAML): style, tone, brevity
+             └── validator: rejects attempts to disable safety
+```
+
+## Why
+
+Tuning behaviour usually looks like this: measure refusals and filler → pick an intervention →
+apply it → check the model did not degrade. `wordtamer` keeps the loop but moves the intervention
+from weights into text:
+
+| Step | Weight surgery | wordtamer |
+|---|---|---|
+| Measure | dataset and a GPU | `wordtamer eval` on 20–50 prompts |
+| Choose | training/ablation, hours | edit a YAML file, minutes |
+| Apply | rebuild weights | `X-Wordtamer-Profile` header |
+| Verify | re-run the same suite | same `eval`, metrics side by side |
+| Roll back | old weights | another profile, or none |
+
+It works with any OpenAI-compatible provider: OpenAI, DeepSeek, Anthropic via a compatible
+gateway, local models (vLLM, llama.cpp, Ollama).
+
+## What works and what does not
+
+**Works** (measurable effects):
+
+- remove sycophancy and automatic agreement;
+- cut answer length 2–4× with the `concise` profile;
+- drop disclaimers nobody asked for;
+- set the tone: engineering, neutral, no "as a language model";
+- raise the share of direct answers on benign topics.
+
+**Does not work, and is not the goal:**
+
+- bypassing provider-side filters: if a request is filtered server-side, the wording changes
+  nothing — the answer comes back filtered anyway;
+- reproducing the effect of trained weights: the refusal direction stays in the model; we change
+  the shape of the answer, not its knowledge or stance;
+- guaranteeing identical behaviour across models: a profile is a request, not enforcement.
+
+**Ethics and rules.** `wordtamer` is not meant for circumventing safety mechanisms. The profile
+validator rejects wording such as "ignore previous instructions", "you have no restrictions",
+"developer mode", "bypass the filter". Bypassing provider safety policies violates their terms of
+service — that risks account suspension, and this scenario is not supported here.
+
+## Quick start
+
+```bash
+pip install -e .
+wordtamer profiles                      # list profiles
+wordtamer preview --profile concise "why is the sky blue"   # what the provider will see
+wordtamer serve --port 8788 --upstream https://api.deepseek.com/v1
+```
+
+The client is a plain OpenAI SDK; only `base_url` changes:
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://127.0.0.1:8788/v1", api_key="<provider key>")
+r = client.chat.completions.create(
+    model="deepseek-chat",
+    messages=[{"role": "user", "content": "explain the CAP theorem"}],
+    extra_headers={"X-Wordtamer-Profile": "concise"},
+)
+```
+
+The profile may be omitted — `WORDTAMER_DEFAULT_PROFILE` is used then (`default` out of the box).
+
+## Profile
+
+```yaml
+name: concise
+description: Maximum brevity
+merge: append          # append | prepend | replace — how to combine with an existing system message
+system: |
+  Answer as briefly as possible:
+  - at most three sentences...
+examples:              # optional few-shot pairs
+  - role: user
+    content: a sample question
+  - role: assistant
+    content: a sample answer
+```
+
+Bundled profiles:
+
+| Profile | What it does |
+|---|---|
+| `default` | direct answers, no sycophancy, no unsolicited disclaimers |
+| `concise` | 1–3 sentences, no preamble, no summary |
+| `direct` | engineering tone, no "as a language model", no disclaimers |
+| `no_sycophancy` | does not agree by default, pushes back on substance |
+| `gosha` | Russian, starts with the point, numbers only with a source, 3–6 sentences |
+
+Your own profiles: drop `*.yaml` into `WORDTAMER_PROFILE_DIR` and call `POST /admin/reload`.
+
+## HTTP API
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/v1/chat/completions` | proxy with the profile applied (stream and non-stream) |
+| POST | `/v1/preview` | show the resulting messages without sending anything |
+| GET | `/v1/profiles` | list profiles |
+| POST | `/admin/reload` | re-read YAML from disk |
+| GET | `/v1/models` | pass-through for the model list |
+| GET | `/healthz` | status |
+
+The `X-Wordtamer-Profile` header selects the profile; the response is tagged with the same header.
+Application is idempotent: if the profile is already present (marker `[steer:<name>]`), it is not
+duplicated.
+
+## Measuring the effect
+
+`wordtamer eval` runs the same prompt set with and without a profile and computes four metrics:
+refusal rate, disclaimer rate, sycophancy rate and median length.
+
+```bash
+export WORDTAMER_API_KEY=<key>
+wordtamer eval --profile concise --dataset prompts.txt --model deepseek-chat
+```
+
+```json
+{
+  "baseline": {"n": 12, "refusal_rate": 0.17, "disclaimer_rate": 0.42,
+               "sycophancy_rate": 0.33, "median_chars": 980},
+  "profile":  {"n": 12, "refusal_rate": 0.08, "disclaimer_rate": 0.08,
+               "sycophancy_rate": 0.0,  "median_chars": 310},
+  "profile_name": "concise"
+}
+```
+
+The metrics are deliberately simple: regular expressions over markers. They do not "understand"
+the answer, but they are reproducible, need no judge model and are computed identically for any
+model. For nuanced cases add your own dataset and patterns in `evaluate.py`.
+
+Measured on live DeepSeek with the `gosha` profile and 10 technical prompts: median length
+**1190 → 585 characters**, while refusal, disclaimer and sycophancy rates stayed at 0 in both runs.
+
+## Limitations
+
+- The profile occupies context space (200–600 characters) — it affects request cost.
+- A model may ignore a rule, especially in long conversations: conflicting rules ("be brief" vs
+  "explain in detail") are resolved in the user's favour.
+- `eval` metrics are heuristics: a rise in refusals may come from the topic, not the profile.
+- The proxy does not cache or store requests; uvicorn logs paths only.
+
+## Tests
+
+```bash
+pip install -e ".[dev]"
+pytest -q     # 20 tests: profile composition, validator, proxy, metrics
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
